@@ -108,3 +108,16 @@ public enum TmuxMapper {
         return panes.first { $0.tty == tty }
     }
 }
+
+public enum TmuxSocket {
+    /// Picks this user's tmux server socket from `lsof -a -U -c tmux -F n`
+    /// output: the path of a socket under `tmux-<uid>/`, preferring the
+    /// default server. Finds the server wherever `TMUX_TMPDIR` put it.
+    public static func pick(lsofOutput: String, uid: UInt32) -> String? {
+        let paths = lsofOutput.split(separator: "\n")
+            .filter { $0.hasPrefix("n/") }
+            .map { String($0.dropFirst()) }
+            .filter { $0.contains("/tmux-\(uid)/") }
+        return paths.first { $0.hasSuffix("/default") } ?? paths.first
+    }
+}

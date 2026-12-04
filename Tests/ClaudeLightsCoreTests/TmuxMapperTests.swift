@@ -67,4 +67,22 @@ final class TmuxMapperTests: XCTestCase {
         XCTAssertEqual(TmuxMapper.parsePanes("").count, 0)
         XCTAssertEqual(TmuxMapper.parsePidTtys("").count, 0)
     }
+
+    // MARK: TmuxSocket
+
+    func testSocketPrefersDefaultServer() {
+        let out = "p100\nf5\nn->0x1234\np200\nf6\nn/Users/a/.local/state/tmux/tmux-501/work\nf7\nn/Users/a/.local/state/tmux/tmux-501/default\n"
+        XCTAssertEqual(TmuxSocket.pick(lsofOutput: out, uid: 501),
+                       "/Users/a/.local/state/tmux/tmux-501/default")
+    }
+
+    func testSocketFallsBackToNamedServer() {
+        XCTAssertEqual(TmuxSocket.pick(lsofOutput: "p1\nf5\nn/tmp/tmux-501/work\n", uid: 501),
+                       "/tmp/tmux-501/work")
+    }
+
+    func testSocketIgnoresOtherUsersAndPeers() {
+        XCTAssertNil(TmuxSocket.pick(lsofOutput: "p1\nf5\nn/tmp/tmux-502/default\nf6\nn->0xabc\n", uid: 501))
+        XCTAssertNil(TmuxSocket.pick(lsofOutput: "", uid: 501))
+    }
 }

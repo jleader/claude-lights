@@ -1,4 +1,5 @@
 import Foundation
+import ClaudeLightsCore
 
 /// Runs tmux commands, locating the server socket explicitly.
 ///
@@ -6,7 +7,7 @@ import Foundation
 /// A user's shell may set a custom `TMUX_TMPDIR` that a Finder-launched app
 /// does not inherit, so the server would not be found and every command came
 /// back empty — which broke jumping to tmux sessions. Hence the explicit
-/// `-S` scan below.
+/// `-S` scan below, with `lsof` on the running server as a last resort.
 enum Tmux {
     static let path = BinaryLocator.locate("tmux")
 
@@ -26,8 +27,17 @@ enum Tmux {
             let socket = (dir as NSString).appendingPathComponent("tmux-\(uid)/default")
             if FileManager.default.fileExists(atPath: socket) { return ["-S", socket] }
         }
+        // The shell's TMUX_TMPDIR may point elsewhere (e.g. ~/.local/state),
+        // so ask the running server where it listens. Cached while it exists.
+        if let s = lsofSocket, FileManager.default.fileExists(atPath: s) { return ["-S", s] }
+        if let out = Shell.run("/usr/sbin/lsof", ["-a", "-U", "-c", "tmux", "-F", "n"]),
+           let s = TmuxSocket.pick(lsofOutput: out, uid: uid) {
+            lsofSocket = s
+            return ["-S", s]
+        }
         return []
     }
+    private static var lsofSocket: String?
 
     /// Environment for a tmux server this app starts (Restore after a reboot).
     /// A Finder-launched app has no `LANG` and a bare `PATH`, which the server
